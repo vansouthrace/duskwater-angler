@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slackwater at Kestrel Pier — a morning fishing game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0d2c3e; overflow: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #12303f; }
+  #stage { position: relative; width: min(100vw, 160vh); aspect-ratio: 1280 / 800;
+    margin: 0 auto; top: 50%; transform: translateY(-50%); box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .card { position: absolute; background: rgba(255,250,238,.94); border: 2px solid rgba(92,63,38,.35);
+    border-radius: 14px; box-shadow: 0 6px 22px rgba(10,40,60,.28); padding: 10px 14px; }
+  #hud { top: 12px; left: 12px; min-width: 300px; padding: 8px 13px; }
+  #hud h1 { font-family: Georgia, serif; font-size: 21px; letter-spacing: .4px; color: #14404f; }
+  #hud .sub { font-size: 11.5px; color: #5a7268; font-style: italic; margin-bottom: 4px; }
+  #hud .row { display: flex; gap: 14px; font-size: 15px; font-weight: 700; }
+  #hud .row span b { color: #b8641e; }
+  #tideLine { margin-top: 6px; font-size: 13.5px; color: #17647a; font-weight: 600; }
+  #goalLine { font-size: 12.5px; color: #6a7a72; margin-top: 2px; }
+  #tackle { top: 14px; right: 14px; text-align: right; min-width: 252px; }
+  #tackle .label { font-size: 11px; letter-spacing: 1.6px; color: #8a7a5c; font-weight: 800; }
+  #spotName { font-family: Georgia, serif; font-size: 21px; font-weight: 700; color: #14404f; }
+  #spotBlurb { font-size: 12.5px; color: #5a7268; font-style: italic; max-width: 260px; }
+  #baitRow { margin-top: 8px; display: flex; gap: 6px; justify-content: flex-end; }
+  .baitBtn, .panelBtn { font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+    border: 2px solid #c9b48a; background: #fff6e0; color: #5c4630; border-radius: 999px; padding: 4px 11px; }
+  .baitBtn.on { background: #e8532a; border-color: #b83a1e; color: #fff; }
+  .baitBtn:disabled { opacity: .45; cursor: default; }
+  #hint { left: 50%; transform: translateX(-50%); bottom: 14px; white-space: nowrap;
+    font-size: 16px; font-weight: 700; color: #14404f; padding: 9px 20px; }
+  #hint small { display: block; text-align: center; font-size: 12px; font-weight: 600; color: #7a8a80; }
+  #banner { left: 50%; top: 19%; transform: translateX(-50%) rotate(-2deg); text-align: center;
+    font-family: Georgia, serif; font-size: 44px; font-weight: 800; color: #b83a1e;
+    background: rgba(255,250,238,.95); padding: 8px 30px; display: none; }
+  #catchCard { left: 50%; top: 24%; transform: translateX(-50%); text-align: center; min-width: 360px; display: none; }
+  #catchCard .sizeWord { font-size: 14px; letter-spacing: 2.4px; font-weight: 800; color: #b8641e; }
+  #catchCard h2 { font-family: Georgia, serif; font-size: 34px; color: #14404f; }
+  #catchCard .stats { font-size: 18px; font-weight: 700; margin: 4px 0; }
+  #catchCard .note { font-style: italic; color: #5a7268; font-size: 14px; }
+  #sidePanel { right: 14px; top: 196px; width: 348px; max-height: 66%; overflow: hidden; display: none; }
+  #sidePanel h2 { font-family: Georgia, serif; font-size: 20px; color: #14404f; margin-bottom: 6px; }
+  #sidePanel h3 { font-size: 12px; letter-spacing: 1.6px; color: #8a7a5c; margin: 10px 0 4px; }
+  #logList { list-style: none; font-size: 14.5px; }
+  #logList li { display: flex; justify-content: space-between; padding: 3px 0;
+    border-bottom: 1px dashed rgba(92,63,38,.3); }
+  #logList .empty { color: #8a9a90; font-style: italic; }
+  #dayTotal { font-size: 16px; font-weight: 800; color: #14404f; margin-top: 7px; }
+  .shopItem { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 5px 0; border-bottom: 1px dashed rgba(92,63,38,.3); font-size: 14px; }
+  .shopItem .blurb { display: block; font-size: 12px; color: #7a8a80; font-style: italic; }
+  .shopItem button { font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    border: 2px solid #b8641e; background: #f2c14e; color: #5c3a10; border-radius: 999px; padding: 4px 12px; }
+  .shopItem button:disabled { opacity: .45; cursor: default; }
+  #panelBtns { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+  #dayEnd { left: 50%; top: 22%; transform: translateX(-50%); text-align: center; min-width: 420px; display: none; }
+  #dayEnd h2 { font-family: Georgia, serif; font-size: 34px; color: #14404f; }
+  #dayEnd p { font-size: 16.5px; margin: 6px 0; }
+  kbd { background: #14404f; color: #fff; border-radius: 5px; padding: 1px 7px; font-size: 12.5px;
+    font-family: inherit; font-weight: 700; }
+  #tensionWrap { position: absolute; left: 50%; bottom: 86px; transform: translateX(-50%);
+    width: 460px; display: none; text-align: center; }
+  #tensionLabel { font-size: 13px; font-weight: 800; letter-spacing: 2px; color: #fff;
+    text-shadow: 0 2px 6px rgba(10,40,60,.8); margin-bottom: 4px; }
+  #tensionBar { height: 20px; border-radius: 999px; background: rgba(10,40,60,.55);
+    border: 2px solid rgba(255,255,255,.85); overflow: hidden; }
+  #tensionFill { height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, #57c46a, #f2c14e 62%, #e8532a 88%); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <div class="card" id="hud">
+    <h1>Slackwater at Kestrel Pier</h1>
+    <div class="sub">one bright morning, three spots, whatever the tide brings</div>
+    <div class="row">
+      <span>Caught <b id="caughtCount">0</b></span>
+      <span>Coins <b id="coinCount">0</b></span>
+      <span>Day <b id="clock">6:00</b></span>
+    </div>
+    <div id="tideLine">Flood tide — hot spot: Reed Beds</div>
+    <div id="goalLine">Goal: earn 300 coins before the day ends</div>
+  </div>
+
+  <div class="card" id="tackle">
+    <div class="label">CASTING INTO</div>
+    <div id="spotName">Pier End</div>
+    <div id="spotBlurb">Shade under the boards, steady mid-sized fish.</div>
+    <div id="baitRow"></div>
+  </div>
+
+  <div class="card" id="banner">BITE!</div>
+
+  <div class="card" id="catchCard">
+    <div class="sizeWord" id="catchSize">SOLID FISH</div>
+    <h2 id="catchName">Ember Perch</h2>
+    <div class="stats" id="catchStats">1.2 kg · +14 coins</div>
+    <div class="note" id="catchNote">Striped like it is wearing a warning.</div>
+  </div>
+
+  <div class="card" id="sidePanel">
+    <h2 id="panelTitle">Catch log &amp; tackle shop</h2>
+    <ul id="logList"></ul>
+    <div id="dayTotal">Day so far: 0 fish · 0 coins</div>
+    <h3>TACKLE SHOP — SPEND YOUR CATCH</h3>
+    <div id="shopList"></div>
+  </div>
+
+  <div class="card" id="dayEnd">
+    <h2 id="dayEndTitle">The day is done</h2>
+    <p id="dayEndText"></p>
+    <p><kbd>Enter</kbd> fish another morning</p>
+  </div>
+
+  <div class="card" id="hint">
+    <span id="hintText">Hold SPACE to charge your cast, release to throw</span>
+    <small>&larr; &rarr; pick a spot · 1/2/3 bait · SPACE cast / strike / reel · L log · B shop · M mute</small>
+  </div>
+
+  <div id="tensionWrap">
+    <div id="tensionLabel">LINE TENSION — ease off in the red!</div>
+    <div id="tensionBar"><div id="tensionFill"></div></div>
+  </div>
+
+  <div id="panelBtns">
+    <button class="panelBtn" id="logBtn" type="button">Catch log (L)</button>
+    <button class="panelBtn" id="shopBtn" type="button">Tackle shop (B)</button>
+  </div>
+</div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
